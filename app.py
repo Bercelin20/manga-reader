@@ -1,6 +1,5 @@
 from dotenv import load_dotenv
 from openai import OpenAI
-from elevenlabs.client import AsyncElevenLabs
 import asyncio
 import json
 import os
@@ -67,13 +66,18 @@ def retry_api_call(func, *args, **kwargs):
             raise RateLimitError(str(e))
         raise e
 
-async def main(volume_number, manga, text_only=False):
+async def main(volume_number, manga, text_only=False, narration_engine="elevenlabs"):
     # Initialize OpenAI client with API key
     client = OpenAI()
-    # Only initialize ElevenLabs client if we're not in text-only mode
+    # Only initialize narration client if we're not in text-only mode
     narration_client = None
     if not text_only:
-        narration_client = AsyncElevenLabs(api_key=os.getenv("ELEVENLABS_API_KEY"))
+        if narration_engine == "elevenlabs":
+            from elevenlabs.client import AsyncElevenLabs
+            narration_client = AsyncElevenLabs(api_key=os.getenv("ELEVENLABS_API_KEY"))
+        elif narration_engine == "applio":
+            from applio_client import ApplioClient
+            narration_client = ApplioClient()
 
     print("Extracting all pages from the volume...")
     volume_scaled_and_unscaled = extract_all_pages_as_images(
@@ -342,7 +346,7 @@ async def main(volume_number, manga, text_only=False):
             "${:,.4f}".format(VISION_PRICE_PER_TOKEN * (total_gpt_tokens)),
         )
 
-    if text_only:
+    if text_only or narration_client is None:
         write_text_to_file(movie_script, manga, volume_number)
         print("Text-only mode: Skipping narration and video creation.")
     else:
@@ -367,5 +371,18 @@ if __name__ == "__main__":
         action="store_true",
         help="Output extracted text to a file instead of creating a video",
     )
+    parser.add_argument(
+        "--narration-engine",
+        choices=["elevenlabs", "applio"],
+        default="elevenlabs",
+        help="Select narration backend (default: elevenlabs)",
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.volume_number, args.manga, args.text_only))
+    asyncio.run(
+        main(
+            args.volume_number,
+            args.manga,
+            args.text_only,
+            args.narration_engine,
+        )
+    )
