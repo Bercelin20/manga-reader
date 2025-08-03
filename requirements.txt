@@ -10,3 +10,4 @@ torch
 opencv-python
 scikit-image
 tenacity
+pyttsx3
